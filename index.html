@@ -1,29 +1,31 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Vila em Guerra v0.2.1</title>
+<title>Vila em Guerra v0.3</title>
 <style>
 html,body{margin:0;height:100%;background:#25351f;color:#f3ead2;font-family:system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
 #top,#msg{padding:8px;text-align:center}
 #area{flex:1;min-height:0}
 canvas{width:100%;height:100%;display:block;touch-action:none}
-#bar{display:flex;gap:6px;padding:8px}
-button{flex:1;padding:12px 4px;border:0;border-radius:6px;background:#e0b04a;color:#24190a;font-weight:700}
+#bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px}
+button{flex:1;padding:8px 2px;border:0;border-radius:6px;background:#e0b04a;color:#24190a;font-weight:700}
 </style></head><body>
 <div id="top"></div>
 <div id="area"><canvas id="c"></canvas></div>
 <div id="msg"></div>
 <div id="bar">
 <button id="bV">Aldeão<br>50 comida</button>
-<button id="bQ">Quartel<br>80 madeira</button>
 <button id="bS">Soldado<br>60 com. 20 mad.</button>
 <button id="bH">Minha<br>base</button>
+<button id="bC">Casa (+5 gente)<br>30 madeira</button>
+<button id="bF">Fazenda<br>60 madeira</button>
+<button id="bQ">Quartel<br>80 madeira</button>
 </div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 const M=1000;
-let food,wood,units,builds,nodes,sel,time,wave,over,cam,zoom=1;
+let food,wood,units,builds,nodes,sel=[],place,time,wave,over,cam,zoom=1;
 const iso=(x,y)=>({x:x-y,y:(x+y)/2});
 const unit=(type,side,x,y)=>({type,side,x,y,hp:type=='s'?60:25,to:null,job:null,t:0});
 const build=(type,side,x,y,hp)=>({type,side,x,y,hp,max:hp});
@@ -33,19 +35,34 @@ const home=()=>builds.find(b=>b.type=='c'&&b.side==0);
 const barracks=()=>builds.find(b=>b.type=='q');
 const goHome=()=>cam=iso(760,760);
 function reset(){
- food=50;wood=0;time=0;wave=100;sel=null;over=false;goHome();
+ food=50;wood=0;time=0;wave=100;sel=[];place=null;over=false;goHome();
  builds=[build('c',0,800,800,400),build('c',1,200,200,300)];
  units=[unit('v',0,890,810),unit('v',0,810,890)];
  nodes=[];
  const grove=(k,x,y)=>{for(let i=0;i<9;i++)nodes.push({k,x:x+(i%3)*38+(i%2)*8,y:y+(i/3|0)*38})};
  grove('wood',560,800);grove('food',810,560);grove('wood',130,380);grove('food',380,130);grove('wood',200,760);grove('wood',760,200);
- say('Arraste pra andar no mapa, use dois dedos pro zoom. Toque no aldeão e depois na árvore ou fruta.');
+ say('Arraste pra andar no mapa, use dois dedos pro zoom. Toque 2x num aldeão pra pegar todos.');
 }
 $('bH').onclick=goHome;
-$('bV').onclick=()=>{if(over)return;if(food<50)return say('Falta comida.');food-=50;units.push(unit('v',0,850+Math.random()*30,850+Math.random()*30))};
-$('bQ').onclick=()=>{if(over)return;if(barracks())return say('Você já tem um quartel.');if(wood<80)return say('Falta madeira.');wood-=80;builds.push(build('q',0,690,880,200));say('Quartel pronto. Treine soldados!')};
-$('bS').onclick=()=>{if(over)return;const q=barracks();if(!q)return say('Construa o quartel primeiro.');if(food<60||wood<20)return say('Faltam recursos.');food-=60;wood-=20;units.push(unit('s',0,q.x+50,q.y+50));say('Toque no soldado e depois no alvo.')};
-
+const people=()=>units.filter(u=>u.side==0).length;
+const cap=()=>5+5*builds.filter(b=>b.type=='h').length;
+function train(type,f,w,x,y){
+ if(people()>=cap())return say('Sem moradia. Construa uma casa.');
+ if(food<f||wood<w)return say('Faltam recursos.');
+ food-=f;wood-=w;units.push(unit(type,0,x+Math.random()*30,y+Math.random()*30));
+}
+$('bV').onclick=()=>{if(!over)train('v',50,0,850,850)};
+$('bS').onclick=()=>{if(over)return;const q=barracks();if(!q)return say('Construa o quartel primeiro.');train('s',60,20,q.x+50,q.y+50)};
+const cost={h:30,f:60,q:80};
+const order=t=>()=>{if(over)return;if(wood<cost[t])return say('Falta madeira.');if(t=='q'&&barracks())return say('Você já tem um quartel.');place=t;say('Toque no chão onde quer construir.')};
+$('bC').onclick=order('h');$('bF').onclick=order('f');$('bQ').onclick=order('q');
+function put(w){
+ if(w.x<40||w.y<40||w.x>M-40||w.y>M-40||[...builds,...nodes].some(o=>dist(o,w)<(o.max?100:o.farm?75:45)))return say('Não cabe aí. Toque em outro lugar.');
+ wood-=cost[place];
+ if(place=='f')nodes.push({k:'food',farm:true,x:w.x,y:w.y});
+ else builds.push(build(place,0,w.x,w.y,200));
+ place=null;say('Construído!');
+}
 const pts=new Map();let moved=0,pinch=0;
 const local=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}};
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!pts.size)moved=0;pts.set(e.pointerId,local(e));pinch=0};
@@ -62,15 +79,22 @@ function tap(s){
  if(over)return reset();
  const p={x:s.x/zoom+cam.x,y:s.y/zoom+cam.y};
  const near=(list,r,up)=>list.find(o=>{const q=iso(o.x,o.y);return Math.hypot(q.x-p.x,q.y-up-p.y)<r});
+ const w={x:p.y+p.x/2,y:p.y-p.x/2};
+ if(place&&!near(units.filter(u=>u.side==0),22,10))return put(w);
+ place=null;
  const mine=near(units.filter(u=>u.side==0),22,10);
- if(mine){sel=mine;return}
- if(!sel)return;
- const n=near(nodes,26,14);
+ if(mine){
+  sel=sel.includes(mine)?units.filter(u=>u.side==0&&u.type==mine.type):[mine];
+  return say(sel.length+' selecionado(s).');
+ }
+ const n=near(nodes,30,10);
  const foe=near(units.filter(u=>u.side==1),24,10)||near(builds.filter(b=>b.side==1),55,25);
- const w={x:Math.max(0,Math.min(M,p.y+p.x/2)),y:Math.max(0,Math.min(M,p.y-p.x/2))};
- sel.job=null;sel.to=w;
- if(sel.type=='v'&&n)sel.job=sel.to=n;
- if(sel.type=='s'&&foe)sel.job=sel.to=foe;
+ w.x=Math.max(0,Math.min(M,w.x));w.y=Math.max(0,Math.min(M,w.y));
+ sel.forEach((u,i)=>{
+  u.job=null;u.to={x:w.x+(i%4)*22,y:w.y+(i/4|0)*22};
+  if(u.type=='v'&&n)u.job=u.to=n;
+  if(u.type=='s'&&foe)u.job=u.to=foe;
+ });
 }
 function move(u,d,range,dt){
  const l=dist(u,d);
@@ -95,13 +119,13 @@ function update(dt){
   }
  }
  units=units.filter(u=>u.hp>0);builds=builds.filter(b=>b.hp>0);
- if(sel&&sel.hp<=0)sel=null;
+ sel=sel.filter(u=>u.hp>0);
  const win=!builds.some(b=>b.side==1),lose=!home();
  if(win||lose){over=true;say((win?'Vitória!':'Seu centro caiu.')+' Toque no mapa pra jogar de novo.')}
 }
 function poly(c,...p){g.fillStyle=c;g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.fill()}
 function house(b){
- const{x,y}=iso(b.x,b.y),w=b.type=='c'?60:46,h=w/2,t=b.type=='c'?34:24,roof=b.side?'#a83a2a':'#2d5f9a';
+ const{x,y}=iso(b.x,b.y),w={c:60,q:46,h:32}[b.type],h=w/2,t={c:34,q:24,h:18}[b.type],roof=b.side?'#a83a2a':'#2d5f9a';
  poly('#b9a27a',[x-w,y],[x,y+h],[x,y+h-t],[x-w,y-t]);
  poly('#93805f',[x+w,y],[x,y+h],[x,y+h-t],[x+w,y-t]);
  poly(roof,[x-w,y-t],[x,y+h-t],[x,y-t-h-14]);
@@ -117,9 +141,14 @@ function node(n){
  else{g.fillStyle='#3f7030';g.beginPath();g.arc(x,y-9,13,0,7);g.fill();g.fillStyle='#d03a64';
   for(const[a,c]of[[-6,-12],[5,-14],[1,-5],[8,-6]]){g.beginPath();g.arc(x+a,y+c,3,0,7);g.fill()}}
 }
+function farm(n){
+ const{x,y}=iso(n.x,n.y);poly('#8a6a38',[x-50,y],[x,y-25],[x+50,y],[x,y+25]);
+ g.strokeStyle='#d9c355';g.lineWidth=3;
+ for(let i=-2;i<=2;i++){g.beginPath();g.moveTo(x-25+i*8,y-12+i*-4+8);g.lineTo(x+15+i*8,y+8-i*4);g.stroke()}
+}
 function person(u){
  const{x,y}=iso(u.x,u.y),c=u.side?'#d2452f':'#2f78c4',walk=u.to&&dist(u,u.to)>22?Math.sin(time*14)*3:0;
- if(u==sel){g.strokeStyle='#ffe27a';g.lineWidth=2;g.beginPath();g.ellipse(x,y,15,8,0,0,7);g.stroke()}
+ if(sel.includes(u)){g.strokeStyle='#ffe27a';g.lineWidth=2;g.beginPath();g.ellipse(x,y,15,8,0,0,7);g.stroke()}
  g.fillStyle='#2b1d10';g.fillRect(x-5,y-7,4,7+walk/2);g.fillRect(x+1,y-7,4,7-walk/2);
  g.fillStyle=c;g.fillRect(x-7,y-19,14,13);
  g.fillStyle='#e8b98a';g.beginPath();g.arc(x,y-24,5,0,7);g.fill();
@@ -133,9 +162,11 @@ function draw(){
  g.setTransform(zoom*d,0,0,zoom*d,W/2-cam.x*zoom*d,H/2-cam.y*zoom*d);
  const pt=(x,y)=>{const q=iso(x,y);return[q.x,q.y]};
  for(const[x,y,c]of tiles)poly(c,pt(x,y),pt(x+51,y),pt(x+51,y+51),pt(x,y+51));
- const all=[...nodes.map(o=>[o,node]),...builds.map(o=>[o,house]),...units.map(o=>[o,person])];
+ nodes.filter(n=>n.farm).forEach(farm);
+ const all=[...nodes.filter(n=>!n.farm).map(o=>[o,node]),...builds.map(o=>[o,house]),...units.map(o=>[o,person])];
  all.sort((a,b)=>a[0].x+a[0].y-b[0].x-b[0].y).forEach(([o,f])=>f(o));
- $('top').textContent=`Comida ${food}  |  Madeira ${wood}`;
+ g.globalAlpha=.4;units.forEach(person);g.globalAlpha=1;
+ $('top').textContent=`Comida ${food}  |  Madeira ${wood}  |  Gente ${people()}/${cap()}`;
 }
 let last=0;
 function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;if(!over)update(dt);draw();requestAnimationFrame(loop)}
