@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Vila em Guerra v0.2</title>
+<title>Vila em Guerra v0.2.1</title>
 <style>
 html,body{margin:0;height:100%;background:#25351f;color:#f3ead2;font-family:system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
@@ -35,16 +35,16 @@ const goHome=()=>cam=iso(760,760);
 function reset(){
  food=50;wood=0;time=0;wave=100;sel=null;over=false;goHome();
  builds=[build('c',0,800,800,400),build('c',1,200,200,300)];
- units=[unit('v',0,740,790),unit('v',0,790,740)];
+ units=[unit('v',0,890,810),unit('v',0,810,890)];
  nodes=[];
  const grove=(k,x,y)=>{for(let i=0;i<9;i++)nodes.push({k,x:x+(i%3)*38+(i%2)*8,y:y+(i/3|0)*38})};
  grove('wood',560,800);grove('food',810,560);grove('wood',130,380);grove('food',380,130);grove('wood',200,760);grove('wood',760,200);
  say('Arraste pra andar no mapa, use dois dedos pro zoom. Toque no aldeão e depois na árvore ou fruta.');
 }
 $('bH').onclick=goHome;
-$('bV').onclick=()=>{if(over)return;if(food<50)return say('Falta comida.');food-=50;units.push(unit('v',0,750,750))};
+$('bV').onclick=()=>{if(over)return;if(food<50)return say('Falta comida.');food-=50;units.push(unit('v',0,850+Math.random()*30,850+Math.random()*30))};
 $('bQ').onclick=()=>{if(over)return;if(barracks())return say('Você já tem um quartel.');if(wood<80)return say('Falta madeira.');wood-=80;builds.push(build('q',0,690,880,200));say('Quartel pronto. Treine soldados!')};
-$('bS').onclick=()=>{if(over)return;const q=barracks();if(!q)return say('Construa o quartel primeiro.');if(food<60||wood<20)return say('Faltam recursos.');food-=60;wood-=20;units.push(unit('s',0,q.x-50,q.y-50));say('Toque no soldado e depois no alvo.')};
+$('bS').onclick=()=>{if(over)return;const q=barracks();if(!q)return say('Construa o quartel primeiro.');if(food<60||wood<20)return say('Faltam recursos.');food-=60;wood-=20;units.push(unit('s',0,q.x+50,q.y+50));say('Toque no soldado e depois no alvo.')};
 
 const pts=new Map();let moved=0,pinch=0;
 const local=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}};
