@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vila em guerra v0.1</title>
+<style>
+html,body{margin:0;height:100%;background:#25351f;color:#f3ead2;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
+#top,#msg{padding:8px;text-align:center}
+#area{flex:1;min-height:0}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#bar{display:flex;gap:6px;padding:8px}
+button{flex:1;padding:12px 4px;border:0;border-radius:6px;background:#e0b04a;color:#24190a;font-weight:700}
+</style></head><body>
+<div id="top"></div>
+<div id="area"><canvas id="c" width="360" height="560"></canvas></div>
+<div id="msg"></div>
+<div id="bar">
+<button id="bV">Aldeão<br>50 comida</button>
+<button id="bQ">Quartel<br>80 madeira</button>
+<button id="bS">Soldado<br>60 com. 20 mad.</button>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let food,wood,units,builds,nodes,sel,time,wave,over;
+const unit=(type,side,x,y)=>({type,side,x,y,hp:type=='s'?60:25,to:null,job:null,t:0});
+const build=(type,side,x,y,hp)=>({type,side,x,y,hp,max:hp});
+const say=t=>$('msg').textContent=t;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function reset(){
+ food=50;wood=0;time=0;wave=75;sel=null;over=false;
+ builds=[build('c',0,180,490,400),build('c',1,180,60,300)];
+ units=[unit('v',0,140,440),unit('v',0,220,440)];
+ nodes=[];
+ for(let i=0;i<4;i++){nodes.push({k:'wood',x:35,y:300+i*40},{k:'food',x:325,y:300+i*40})}
+ say('Toque num aldeão e depois numa árvore (esquerda) ou fruta (direita).');
+}
+const home=()=>builds.find(b=>b.type=='c'&&b.side==0);
+const barracks=()=>builds.find(b=>b.type=='q');
+$('bV').onclick=()=>{if(over)return;if(food<50)return say('Falta comida.');food-=50;units.push(unit('v',0,180,450))};
+$('bQ').onclick=()=>{if(over)return;if(barracks())return say('Você já tem um quartel.');if(wood<80)return say('Falta madeira.');wood-=80;builds.push(build('q',0,100,450,200));say('Quartel pronto. Treine soldados!')};
+$('bS').onclick=()=>{if(over)return;const q=barracks();if(!q)return say('Construa o quartel primeiro.');if(food<60||wood<20)return say('Faltam recursos.');food-=60;wood-=20;units.push(unit('s',0,q.x,q.y-35));say('Toque no soldado e depois no alvo.')};
+cv.onpointerdown=e=>{
+ if(over)return reset();
+ const r=cv.getBoundingClientRect(),s=Math.min(r.width/360,r.height/560);
+ const p={x:(e.clientX-r.left-(r.width-360*s)/2)/s,y:(e.clientY-r.top-(r.height-560*s)/2)/s};
+ const mine=units.find(u=>u.side==0&&dist(u,p)<20);
+ if(mine){sel=mine;return}
+ if(!sel)return;
+ const n=nodes.find(n=>dist(n,p)<22);
+ const foe=units.find(u=>u.side==1&&dist(u,p)<22)||builds.find(b=>b.side==1&&dist(b,p)<32);
+ sel.job=null;sel.to=p;
+ if(sel.type=='v'&&n)sel.job=n,sel.to=n;
+ if(sel.type=='s'&&foe)sel.job=foe,sel.to=foe;
+};
+function move(u,d,range,dt){
+ const l=dist(u,d);
+ if(l<=range)return true;
+ const step=Math.min(l,(u.type=='s'?45:55)*dt);
+ u.x+=(d.x-u.x)/l*step;u.y+=(d.y-u.y)/l*step;return false;
+}
+function update(dt){
+ time+=dt;
+ if(time>wave){wave+=35;units.push(unit('s',1,180,100));say('O inimigo mandou um soldado!')}
+ for(const u of units){
+  if(u.side==1){
+   const near=units.find(o=>o.side==0&&o.hp>0&&dist(o,u)<50);
+   u.job=near||home();u.to=u.job;
+  }
+  const j=u.job;
+  if(j&&j.k){
+   if(move(u,j,18,dt)){u.t+=dt;if(u.t>1){u.t=0;j.k=='food'?food+=8:wood+=8}}
+  }else if(j&&j.hp>0){
+   const isB=j.max!==undefined;
+   if(move(u,j,isB?32:16,dt))j.hp-=(u.type=='s'?10:2)*dt;
+  }else{
+   u.job=null;
+   if(u.to&&move(u,u.to,2,dt))u.to=null;
+   if(u.type=='s'&&u.side==0){const f=units.find(o=>o.side==1&&dist(o,u)<60);if(f)u.job=f}
+  }
+ }
+ units=units.filter(u=>u.hp>0);builds=builds.filter(b=>b.hp>0);
+ if(sel&&sel.hp<=0)sel=null;
+ const win=!builds.some(b=>b.side==1),lose=!home();
+ if(win||lose){over=true;say((win?'Vitória!':'Seu centro caiu.')+' Toque no mapa pra jogar de novo.')}
+}
+function box(x,y,s,c,label){g.fillStyle=c;g.fillRect(x-s/2,y-s/2,s,s);g.fillStyle='#fff';g.fillText(label,x,y+4)}
+function draw(){
+ const s=Math.min(cv.clientWidth/360,cv.clientHeight/560),d=devicePixelRatio||1;
+ const W=Math.round(cv.clientWidth*d),H=Math.round(cv.clientHeight*d);
+ if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);
+ g.setTransform(s*d,0,0,s*d,(W-360*s*d)/2,(H-560*s*d)/2);
+ g.fillStyle='#6f8f45';g.fillRect(0,0,360,560);
+ g.font='bold 11px system-ui';g.textAlign='center';
+ for(const n of nodes)box(n.x,n.y,28,n.k=='wood'?'#2f5d2a':'#a8325a',n.k=='wood'?'Mad':'Com');
+ for(const b of builds){
+  box(b.x,b.y,50,b.side?'#a83a2a':'#2d5f9a',b.type=='c'?'Centro':'Quartel');
+  g.fillStyle='#ffe27a';g.fillRect(b.x-25,b.y-33,50*b.hp/b.max,5);
+ }
+ for(const u of units){
+  box(u.x,u.y,u.type=='s'?20:16,u.side?'#d2452f':u.type=='s'?'#173f73':'#4a8fd0',u.type=='s'?'S':'A');
+  if(u==sel){g.strokeStyle='#ffe27a';g.lineWidth=3;g.strokeRect(u.x-14,u.y-14,28,28)}
+ }
+ $('top').textContent=`Comida ${food}  |  Madeira ${wood}`;
+}
+let last=0;
+function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;if(!over)update(dt);draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script></body></html>
